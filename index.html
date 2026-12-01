@@ -176,7 +176,11 @@
   let rasterLayer = null;
   let originalBounds = [[-85.00014, -180.00014], [83.99986, 179.99986]];
 
-  const rasterUrl = "./USDA_zone_monde_COG_Byte.tif";
+  // IMPORTANT : GeoRaster lit l'URL depuis un Web Worker.
+  // Une URL relative ("./fichier.tif") n'est pas résolue correctement dans
+  // certains contextes Worker. On la convertit donc en URL HTTPS absolue.
+  const rasterUrl = new URL("USDA_zone_monde_COG_Byte.tif", document.baseURI).href;
+  console.info("URL du raster USDA :", rasterUrl);
   setStatus("Lecture des métadonnées du COG…", "");
 
   // parseGeoraster(url) lit le COG distant à la demande ; les aperçus internes
@@ -203,9 +207,11 @@
     document.getElementById("map-hint").textContent = "Carte prête · zoom, déplacement et transparence disponibles";
     setTimeout(() => { document.getElementById("map-hint").style.opacity = "0"; }, 6500);
   }).catch(error => {
-    console.error(error);
-    setStatus("Impossible de charger le COG — vérifiez le fichier et l'hébergement", "error");
-    document.getElementById("map-hint").textContent = "Erreur de chargement : le fichier COG doit être à côté de index.html";
+    console.error("Échec du chargement du raster USDA :", error);
+    const detail = error && error.message ? error.message : String(error);
+    setStatus("Échec du chargement du COG", "error");
+    document.getElementById("map-hint").textContent =
+      "Erreur de chargement du raster : " + detail;
   });
 
   document.getElementById("opacity").addEventListener("input", event => {
