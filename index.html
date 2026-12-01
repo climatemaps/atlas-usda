@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101c2c">
+  <title>Atlas mondial des zones de rusticité USDA</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root {
+      --navy: #101c2c;
+      --panel: #17263a;
+      --panel-2: #1d3048;
+      --line: rgba(255,255,255,.11);
+      --muted: #a9b8cb;
+      --text: #f4f7fb;
+      --accent: #c9d8e8;
+      --shadow: 0 16px 42px rgba(0,0,0,.24);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif; background: #dce5ed; color: var(--text); }
+    #app { position: relative; width: 100%; height: 100%; overflow: hidden; }
+    #map { position: absolute; inset: 0; background: #dce5ed; }
+    .topbar {
+      position: absolute; z-index: 700; top: 16px; left: 16px; right: 16px;
+      height: 58px; display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; padding: 0 14px 0 18px; border: 1px solid rgba(255,255,255,.14);
+      border-radius: 15px; background: rgba(16,28,44,.94); backdrop-filter: blur(12px); box-shadow: var(--shadow);
+    }
+    .brand { display:flex; align-items:center; gap:12px; min-width:0; }
+    .brand-mark { width:32px; height:32px; border-radius:10px; display:grid; place-items:center; color:#15253a; font-weight:900; background:linear-gradient(135deg,#d9d4eb,#74c5a5 55%,#e8a34c); }
+    .brand-title { font-size:14px; font-weight:750; letter-spacing:.02em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .brand-sub { color:var(--muted); font-size:11px; margin-top:2px; }
+    .top-actions { display:flex; align-items:center; gap:8px; }
+    .action, .panel-toggle {
+      border:1px solid rgba(255,255,255,.15); background:rgba(255,255,255,.07); color:var(--text);
+      border-radius:10px; height:36px; padding:0 12px; cursor:pointer; font:inherit; font-size:12px; font-weight:650;
+    }
+    .action:hover, .panel-toggle:hover { background:rgba(255,255,255,.15); }
+    .sidebar {
+      position:absolute; z-index:650; top:88px; bottom:16px; left:16px; width:330px;
+      display:flex; flex-direction:column; overflow:hidden; border:1px solid rgba(255,255,255,.13);
+      border-radius:16px; background:rgba(16,28,44,.96); backdrop-filter:blur(12px); box-shadow:var(--shadow);
+      transition: transform .22s ease, opacity .22s ease;
+    }
+    .sidebar.hidden { transform:translateX(calc(-100% - 24px)); opacity:0; pointer-events:none; }
+    .side-head { padding:18px 18px 14px; border-bottom:1px solid var(--line); }
+    .eyebrow { color:#b9c9dc; text-transform:uppercase; font-size:10px; letter-spacing:.14em; font-weight:750; }
+    h1 { margin:7px 0 5px; font-size:19px; line-height:1.2; letter-spacing:-.02em; }
+    .description { color:var(--muted); font-size:12px; line-height:1.5; }
+    .section { padding:14px 18px; border-bottom:1px solid var(--line); }
+    .section-title { display:flex; align-items:center; justify-content:space-between; margin-bottom:11px; font-size:12px; font-weight:750; letter-spacing:.04em; }
+    .tag { color:#d5e0ed; font-size:10px; font-weight:700; padding:4px 7px; border-radius:99px; background:rgba(255,255,255,.09); }
+    .layer-row { display:flex; gap:10px; align-items:center; font-size:12px; font-weight:650; }
+    .layer-row input { accent-color:#b9d1e8; width:15px; height:15px; }
+    .opacity-line { display:flex; align-items:center; gap:10px; margin-top:13px; color:var(--muted); font-size:11px; }
+    .opacity-line input { flex:1; accent-color:#c5d5e6; }
+    #opacity-value { min-width:34px; text-align:right; color:var(--text); font-variant-numeric:tabular-nums; }
+    .legend-area { min-height:0; overflow:auto; padding:14px 18px 18px; flex:1; }
+    .legend-grid { display:grid; grid-template-columns:1fr 1fr; gap:7px 12px; }
+    .legend-item { display:flex; align-items:center; min-width:0; gap:8px; color:#e7edf5; font-size:11px; }
+    .swatch { width:19px; height:15px; border-radius:4px; flex:0 0 auto; border:1px solid rgba(255,255,255,.23); box-shadow:inset 0 0 0 1px rgba(0,0,0,.04); }
+    .legend-code { font-weight:750; width:30px; }
+    .legend-value { color:#879ab1; font-variant-numeric:tabular-nums; font-size:10px; }
+    .side-foot { padding:11px 18px 13px; border-top:1px solid var(--line); color:#93a6bd; font-size:10px; line-height:1.45; }
+    .status { display:flex; align-items:center; gap:8px; color:#c6d3e2; font-size:11px; }
+    .status-dot { width:7px; height:7px; border-radius:50%; background:#d6a64f; box-shadow:0 0 0 3px rgba(214,166,79,.14); }
+    .status-dot.ok { background:#69c59e; box-shadow:0 0 0 3px rgba(105,197,158,.14); }
+    .status-dot.error { background:#f17b79; box-shadow:0 0 0 3px rgba(241,123,121,.14); }
+    .map-hint { position:absolute; z-index:500; bottom:25px; left:50%; transform:translateX(-50%); background:rgba(16,28,44,.88); color:#e8eef5; padding:8px 12px; border-radius:99px; font-size:11px; box-shadow:var(--shadow); pointer-events:none; white-space:nowrap; }
+    .leaflet-control-attribution { font-size:10px !important; }
+    .leaflet-popup-content-wrapper { border-radius:10px; }
+    @media (max-width: 700px) {
+      .topbar { top:9px; left:9px; right:9px; height:54px; padding-left:12px; }
+      .brand-sub { display:none; }
+      .brand-title { max-width:42vw; font-size:12px; }
+      .action { padding:0 9px; font-size:11px; }
+      .sidebar { top:72px; left:9px; bottom:9px; width:min(320px, calc(100vw - 18px)); }
+      .map-hint { bottom:16px; max-width:75vw; white-space:normal; text-align:center; }
+    }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div id="map" aria-label="Carte mondiale interactive des zones USDA"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">U</div>
+      <div>
+        <div class="brand-title">ATLAS MONDIAL USDA</div>
+        <div class="brand-sub">Carte interactive des zones de rusticité</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="panel-toggle" id="panel-toggle" type="button" title="Afficher ou masquer la légende">☷ Légende</button>
+      <button class="action" id="home" type="button" title="Recentrer la carte">↺ Recentrer</button>
+      <button class="action" id="fullscreen" type="button" title="Plein écran">⛶ Plein écran</button>
+    </div>
+  </header>
+
+  <aside class="sidebar" id="sidebar">
+    <div class="side-head">
+      <div class="eyebrow">Classification climatique</div>
+      <h1>Zones de rusticité USDA</h1>
+      <div class="description">Explorez la répartition mondiale des 28 sous-zones, de 1a à 14b. Les couleurs reprennent la palette de votre projet QGIS.</div>
+    </div>
+    <div class="section">
+      <div class="section-title"><span>COUCHE RASTER</span><span class="tag">GeoTIFF COG</span></div>
+      <label class="layer-row"><input id="layer-visible" type="checkbox" checked> <span>USDA — zones mondiales</span></label>
+      <div class="opacity-line"><span>Opacité</span><input id="opacity" type="range" min="10" max="100" value="92"><span id="opacity-value">92 %</span></div>
+    </div>
+    <div class="legend-area">
+      <div class="section-title"><span>LÉGENDE DES 28 CLASSES</span><span class="tag">1–28</span></div>
+      <div class="legend-grid" id="legend"></div>
+    </div>
+    <div class="side-foot">
+      <div class="status"><span class="status-dot" id="status-dot"></span><span id="status-text">Connexion au raster…</span></div>
+      <div style="margin-top:7px">Fond cartographique © OpenStreetMap contributors. Affichage raster par GeoRasterLayer.</div>
+    </div>
+  </aside>
+  <div class="map-hint" id="map-hint">Déplacez la carte et utilisez la molette pour zoomer</div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/georaster"></script>
+<script src="https://unpkg.com/georaster-layer-for-leaflet"></script>
+<script>
+  // Palette relevée du fichier USDA_palette.clr / USDA_zone_monde.qml.
+  const classes = [
+    {n:"1a", v:1, c:"#ded9ed"}, {n:"1b", v:2, c:"#bfc2df"},
+    {n:"2a", v:3, c:"#d9a6d9"}, {n:"2b", v:4, c:"#e8a7c3"},
+    {n:"3a", v:5, c:"#bd94cf"}, {n:"3b", v:6, c:"#9580c3"},
+    {n:"4a", v:7, c:"#a49acb"}, {n:"4b", v:8, c:"#6e83bb"},
+    {n:"5a", v:9, c:"#7aa2d5"}, {n:"5b", v:10, c:"#65bad0"},
+    {n:"6a", v:11, c:"#65c4a0"}, {n:"6b", v:12, c:"#83c66b"},
+    {n:"7a", v:13, c:"#b8d96f"}, {n:"7b", v:14, c:"#d9e68b"},
+    {n:"8a", v:15, c:"#f0ee9d"}, {n:"8b", v:16, c:"#f5df73"},
+    {n:"9a", v:17, c:"#e8bf53"}, {n:"9b", v:18, c:"#eda13b"},
+    {n:"10a", v:19, c:"#e88931"}, {n:"10b", v:20, c:"#df702e"},
+    {n:"11a", v:21, c:"#e75c36"}, {n:"11b", v:22, c:"#df4033"},
+    {n:"12a", v:23, c:"#c92b2f"}, {n:"12b", v:24, c:"#ad2c2c"},
+    {n:"13a", v:25, c:"#922728"}, {n:"13b", v:26, c:"#6f2029"},
+    {n:"14a", v:27, c:"#6f2029"}, {n:"14b", v:28, c:"#6f2029"}
+  ];
+  const palette = Object.fromEntries(classes.map(item => [item.v, item.c]));
+  const legend = document.getElementById("legend");
+  classes.forEach(item => {
+    const el = document.createElement("div");
+    el.className = "legend-item";
+    el.innerHTML = `<span class="swatch" style="background:${item.c}"></span><span class="legend-code">${item.n}</span><span class="legend-value">${item.v}</span>`;
+    legend.appendChild(el);
+  });
+
+  const statusText = document.getElementById("status-text");
+  const statusDot = document.getElementById("status-dot");
+  function setStatus(text, state) {
+    statusText.textContent = text;
+    statusDot.className = "status-dot" + (state ? " " + state : "");
+  }
+
+  const map = L.map("map", {
+    minZoom: 1,
+    maxZoom: 11,
+    zoomControl: true,
+    worldCopyJump: true,
+    preferCanvas: true
+  }).setView([18, 0], 2);
+
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
+  }).addTo(map);
+  L.control.scale({metric:true, imperial:false, position:"bottomright"}).addTo(map);
+
+  let rasterLayer = null;
+  let originalBounds = [[-85.00014, -180.00014], [83.99986, 179.99986]];
+
+  const rasterUrl = "./USDA_zone_monde_COG_Byte.tif";
+  setStatus("Lecture des métadonnées du COG…", "");
+
+  // parseGeoraster(url) lit le COG distant à la demande ; les aperçus internes
+  // permettent de réduire les données lues selon le niveau de zoom.
+  parseGeoraster(rasterUrl).then(georaster => {
+    rasterLayer = new GeoRasterLayer({
+      georaster,
+      opacity: 0.92,
+      resolution: 256,
+      resampleMethod: "nearest",
+      pixelValuesToColorFn: values => {
+        const value = values && values.length ? Math.round(values[0]) : 0;
+        return palette[value] || "rgba(0,0,0,0)";
+      },
+      updateWhenIdle: true,
+      updateWhenZooming: false,
+      keepBuffer: 3
+    });
+    rasterLayer.addTo(map);
+    const bounds = rasterLayer.getBounds();
+    if (bounds && bounds.isValid()) originalBounds = bounds;
+    map.fitBounds(originalBounds, {paddingTopLeft:[350, 78], paddingBottomRight:[24, 35]});
+    setStatus("Raster USDA chargé · 28 classes", "ok");
+    document.getElementById("map-hint").textContent = "Carte prête · zoom, déplacement et transparence disponibles";
+    setTimeout(() => { document.getElementById("map-hint").style.opacity = "0"; }, 6500);
+  }).catch(error => {
+    console.error(error);
+    setStatus("Impossible de charger le COG — vérifiez le fichier et l'hébergement", "error");
+    document.getElementById("map-hint").textContent = "Erreur de chargement : le fichier COG doit être à côté de index.html";
+  });
+
+  document.getElementById("opacity").addEventListener("input", event => {
+    const value = Number(event.target.value);
+    document.getElementById("opacity-value").textContent = value + " %";
+    if (rasterLayer) rasterLayer.setOpacity(value / 100);
+  });
+  document.getElementById("layer-visible").addEventListener("change", event => {
+    if (!rasterLayer) return;
+    if (event.target.checked) rasterLayer.addTo(map);
+    else map.removeLayer(rasterLayer);
+  });
+  document.getElementById("home").addEventListener("click", () => {
+    map.fitBounds(originalBounds, {paddingTopLeft: document.getElementById("sidebar").classList.contains("hidden") ? [25,75] : [350,78], paddingBottomRight:[24,35]});
+  });
+  document.getElementById("panel-toggle").addEventListener("click", () => {
+    document.getElementById("sidebar").classList.toggle("hidden");
+    setTimeout(() => map.invalidateSize(), 240);
+  });
+  document.getElementById("fullscreen").addEventListener("click", async () => {
+    const app = document.getElementById("app");
+    try {
+      if (!document.fullscreenElement) await app.requestFullscreen();
+      else await document.exitFullscreen();
+      setTimeout(() => map.invalidateSize(), 150);
+    } catch (e) { console.warn("Plein écran non disponible", e); }
+  });
+  window.addEventListener("resize", () => map.invalidateSize());
+</script>
+</body>
+</html>
